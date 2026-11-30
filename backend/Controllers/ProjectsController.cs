@@ -1,4 +1,5 @@
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PortfolioApi.DTOs;
 using PortfolioApi.Services;
@@ -16,13 +17,17 @@ public class ProjectsController : ControllerBase
         _service = service;
     }
 
+    // Iedereen mag projecten bekijken
     [HttpGet]
+    [AllowAnonymous]
     public async Task<ActionResult<List<ProjectResponseDto>>> GetAll()
     {
         return Ok(await _service.GetAllAsync());
     }
 
+    // Iedereen mag een project op ID bekijken
     [HttpGet("{id}")]
+    [AllowAnonymous]
     public async Task<ActionResult<ProjectResponseDto>> GetById(int id)
     {
         var project = await _service.GetByIdAsync(id);
@@ -33,7 +38,9 @@ public class ProjectsController : ControllerBase
         return Ok(project);
     }
 
+    // Alleen Editor en Admin mogen projecten toevoegen
     [HttpPost]
+    [Authorize(Roles = "Editor,Admin")]
     public async Task<ActionResult<ProjectResponseDto>> Create(
         ProjectCreateDto dto)
     {
@@ -46,7 +53,9 @@ public class ProjectsController : ControllerBase
         );
     }
 
+    // Alleen Editor en Admin mogen projecten wijzigen
     [HttpPut("{id}")]
+    [Authorize(Roles = "Editor,Admin")]
     public async Task<IActionResult> Update(
         int id, ProjectUpdateDto dto)
     {
@@ -58,7 +67,9 @@ public class ProjectsController : ControllerBase
         return NoContent();
     }
 
+    // Alleen Editor en Admin mogen projecten verwijderen
     [HttpDelete("{id}")]
+    [Authorize(Roles = "Editor,Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _service.DeleteAsync(id);
