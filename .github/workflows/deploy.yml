@@ -1,0 +1,74 @@
+name: WPFW D6 - Tests, Build and Azure Deploy
+
+on:
+  push:
+    branches:
+      - feature/wpfw-opdracht6
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Backend tests
+        run: |
+          dotnet restore PortfolioApi.sln
+          dotnet test PortfolioApi.sln -c Release --no-restore
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: React build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Publish Docker images
+        env:
+          ACR: ${{ vars.AZURE_ACR_NAME }}
+        run: |
+          az acr login --name "$ACR"
+          docker build -f backend/Dockerfile -t "$ACR.azurecr.io/portfolio-api:$GITHUB_SHA" .
+          docker build -f frontend/Dockerfile -t "$ACR.azurecr.io/portfolio-frontend:$GITHUB_SHA" .
+          docker push "$ACR.azurecr.io/portfolio-api:$GITHUB_SHA"
+          docker push "$ACR.azurecr.io/portfolio-frontend:$GITHUB_SHA"
+
+      - name: Update Azure
+        env:
+          ACR: ${{ vars.AZURE_ACR_NAME }}
+          GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          API_APP: ${{ vars.AZURE_BACKEND_APP_NAME }}
+          WEB_APP: ${{ vars.AZURE_FRONTEND_APP_NAME }}
+        run: |
+          az extension add --name containerapp --upgrade
+          az containerapp update --name "$API_APP" --resource-group "$GROUP" --image "$ACR.azurecr.io/portfolio-api:$GITHUB_SHA"
+          az containerapp update --name "$WEB_APP" --resource-group "$GROUP" --image "$ACR.azurecr.io/portfolio-frontend:$GITHUB_SHA"
