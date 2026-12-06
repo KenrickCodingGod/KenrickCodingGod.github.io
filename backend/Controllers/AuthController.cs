@@ -43,6 +43,7 @@ public class AuthController : ControllerBase
         if (!roleResult.Succeeded)
         {
             await _userManager.DeleteAsync(user);
+
             return StatusCode(500,
                 "De Gast-rol kon niet worden toegekend.");
         }
@@ -76,6 +77,25 @@ public class AuthController : ControllerBase
         return Ok(new
         {
             message = "Succesvol ingelogd"
+        });
+    }
+
+    // Nieuw: huidige ingelogde gebruiker ophalen
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> Me()
+    {
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+            return Unauthorized();
+
+        var roles = await _userManager.GetRolesAsync(user);
+
+        return Ok(new
+        {
+            email = user.Email,
+            roles = roles
         });
     }
 
