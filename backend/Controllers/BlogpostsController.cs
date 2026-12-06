@@ -17,7 +17,6 @@ public class BlogpostsController : ControllerBase
         _service = service;
     }
 
-    // Iedereen mag blogposts bekijken
     [HttpGet]
     [AllowAnonymous]
     public async Task<ActionResult<List<BlogpostResponseDto>>> GetAll()
@@ -25,7 +24,6 @@ public class BlogpostsController : ControllerBase
         return Ok(await _service.GetAllAsync());
     }
 
-    // Iedereen mag een blogpost op ID bekijken
     [HttpGet("{id}")]
     [AllowAnonymous]
     public async Task<ActionResult<BlogpostResponseDto>> GetById(int id)
@@ -38,9 +36,8 @@ public class BlogpostsController : ControllerBase
         return Ok(blogpost);
     }
 
-    // Alleen Editor en Admin mogen blogposts toevoegen
     [HttpPost]
-    [Authorize(Roles = "Editor,Admin")]
+    [Authorize(Policy = "CanManageContent")]
     public async Task<ActionResult<BlogpostResponseDto>> Create(
         BlogpostCreateDto dto)
     {
@@ -53,9 +50,8 @@ public class BlogpostsController : ControllerBase
         );
     }
 
-    // Alleen Editor en Admin mogen blogposts wijzigen
     [HttpPut("{id}")]
-    [Authorize(Roles = "Editor,Admin")]
+    [Authorize(Policy = "CanManageContent")]
     public async Task<IActionResult> Update(
         int id, BlogpostUpdateDto dto)
     {
@@ -67,9 +63,8 @@ public class BlogpostsController : ControllerBase
         return NoContent();
     }
 
-    // Alleen Editor en Admin mogen blogposts verwijderen
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Editor,Admin")]
+    [Authorize(Policy = "CanManageContent")]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _service.DeleteAsync(id);

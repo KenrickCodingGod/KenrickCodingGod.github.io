@@ -2,14 +2,13 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PortfolioApi.Data;
+using PortfolioApi.Security;
 using PortfolioApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Controllers
+// Controllers en Swagger
 builder.Services.AddControllers();
-
-// Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -23,7 +22,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "De database connectionstring ontbreekt.");
 }
 
-// Projecten en blogposts
+// Portfolio-database
 builder.Services.AddDbContext<PortfolioDbContext>(options =>
     options.UseSqlServer(
         connectionString,
@@ -31,7 +30,7 @@ builder.Services.AddDbContext<PortfolioDbContext>(options =>
     )
 );
 
-// Gebruikers en rollen
+// Identity-database
 builder.Services.AddDbContext<AuthDbContext>(options =>
     options.UseSqlServer(
         connectionString,
@@ -48,7 +47,7 @@ builder.Services
     .AddEntityFrameworkStores<AuthDbContext>()
     .AddDefaultTokenProviders();
 
-// Cookie-authenticatie voor API
+// Cookie-authenticatie
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.HttpOnly = true;
@@ -66,8 +65,12 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
 });
 
-// Autorisatie
-builder.Services.AddAuthorization();
+// Centrale autorisatiepolicy
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("CanManageContent", policy =>
+        policy.RequireRole("Editor", "Admin"));
+});
 
 // Services
 builder.Services.AddScoped<ProjectService>();
@@ -87,28 +90,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// Rollen aanmaken als ze nog niet bestaan
-using (var scope = app.Services.CreateScope())
-{
-    var roleManager = scope.ServiceProvider
-        .GetRequiredService<RoleManager<IdentityRole>>();
-
-    string[] roles = { "Gast", "Editor", "Admin" };
-
-    foreach (var role in roles)
-    {
-        if (!await roleManager.RoleExistsAsync(role))
-        {
-            var result = await roleManager.CreateAsync(
-                new IdentityRole(role));
-
-            if (!result.Succeeded)
-            {
-                throw new InvalidOperationException(
-                    $"Rol {role} kon niet worden aangemaakt.");
-            }
-        }
-    }
-}
+// Rollen initialiseren via aparte klasse
+await RoleSeeder.SeedAsync(app.Services);
 
 app.Run();
