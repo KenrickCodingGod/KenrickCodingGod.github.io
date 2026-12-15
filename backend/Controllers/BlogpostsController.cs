@@ -1,4 +1,5 @@
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PortfolioApi.DTOs;
 using PortfolioApi.Services;
@@ -17,12 +18,14 @@ public class BlogpostsController : ControllerBase
     }
 
     [HttpGet]
+    [AllowAnonymous]
     public async Task<ActionResult<List<BlogpostResponseDto>>> GetAll()
     {
         return Ok(await _service.GetAllAsync());
     }
 
     [HttpGet("{id}")]
+    [AllowAnonymous]
     public async Task<ActionResult<BlogpostResponseDto>> GetById(int id)
     {
         var blogpost = await _service.GetByIdAsync(id);
@@ -34,6 +37,7 @@ public class BlogpostsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "CanManageContent")]
     public async Task<ActionResult<BlogpostResponseDto>> Create(
         BlogpostCreateDto dto)
     {
@@ -47,6 +51,7 @@ public class BlogpostsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "CanManageContent")]
     public async Task<IActionResult> Update(
         int id, BlogpostUpdateDto dto)
     {
@@ -59,6 +64,7 @@ public class BlogpostsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "CanManageContent")]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _service.DeleteAsync(id);

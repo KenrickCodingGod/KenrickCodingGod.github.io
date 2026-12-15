@@ -1,65 +1,96 @@
 
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PortfolioApi.Data;
+using PortfolioApi.Security;
 using PortfolioApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Controllers
+// Controllers en Swagger
 builder.Services.AddControllers();
-
-// Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// SQL Server verbinding
+// Databaseverbinding
 var connectionString = builder.Configuration
     .GetConnectionString("PortfolioDatabase");
 
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "De database connectionstring ontbreekt."
-    );
+        "De database connectionstring ontbreekt.");
 }
 
-
+// Portfolio-database
 builder.Services.AddDbContext<PortfolioDbContext>(options =>
     options.UseSqlServer(
         connectionString,
-        sqlOptions => sqlOptions.EnableRetryOnFailure(
-            maxRetryCount: 5,
-            maxRetryDelay: TimeSpan.FromSeconds(10),
-            errorNumbersToAdd: null
-        )
+        sql => sql.EnableRetryOnFailure()
     )
 );
 
+// Identity-database
+builder.Services.AddDbContext<AuthDbContext>(options =>
+    options.UseSqlServer(
+        connectionString,
+        sql => sql.EnableRetryOnFailure()
+    )
+);
 
-// Services registreren
+// Identity
+builder.Services
+    .AddIdentity<IdentityUser, IdentityRole>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+    })
+    .AddEntityFrameworkStores<AuthDbContext>()
+    .AddDefaultTokenProviders();
+
+// Cookie-authenticatie
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = 401;
+        return Task.CompletedTask;
+    };
+
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = 403;
+        return Task.CompletedTask;
+    };
+});
+
+// Centrale autorisatiepolicy
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("CanManageContent", policy =>
+        policy.RequireRole("Editor", "Admin"));
+});
+
+// Services
 builder.Services.AddScoped<ProjectService>();
 builder.Services.AddScoped<BlogpostService>();
 
 var app = builder.Build();
 
-// Swagger UI
+// Swagger
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-// Controllers activeren
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
 
-// Database tabellen aanmaken met EF Core
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider
-        .GetRequiredService<PortfolioDbContext>();
+// Rollen initialiseren via aparte klasse
+await RoleSeeder.SeedAsync(app.Services);
 
-    await db.Database.EnsureCreatedAsync();
-}
-
-// Applicatie starten
 app.Run();
